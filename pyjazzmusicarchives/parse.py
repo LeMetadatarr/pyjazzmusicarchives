@@ -31,6 +31,28 @@ _RATINGS_RE = re.compile(r"([\d.]+)\s*\|\s*(\d+)\s*ratings")
 _YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 
 
+class ArtistNotFound(Exception):
+    """Raised when the site answers that a page is not there."""
+
+
+class UnexpectedPageError(RuntimeError):
+    """The reply is not the asked page: an error page, a block page, or a page
+    with a new layout."""
+
+
+def _title(soup: BeautifulSoup) -> str:
+    return soup.title.get_text(strip=True) if soup.title else ""
+
+
+def _check_title(soup: BeautifulSoup, mark: str, what: str) -> str:
+    title = _title(soup)
+    if mark not in title:
+        if "not found" in title.lower():
+            raise ArtistNotFound(f"no {what}: the site answered {title!r}")
+        raise UnexpectedPageError(f"not the {what}, title: {title!r}")
+    return title
+
+
 def _int(text: Optional[str]) -> Optional[int]:
     if not text:
         return None
@@ -48,6 +70,10 @@ def _float(text: Optional[str]) -> Optional[float]:
 def parse_listing(html: str) -> List[Artist]:
     """Parse a ``ListArtistsAlpha.aspx`` page into :class:`Artist` objects."""
     soup = BeautifulSoup(html, "html.parser")
+    _check_title(soup, "artists/bands starting with letter", "artist listing")
+    container = soup.find("div", class_="artistsListContainer")
+    if container is None:
+        raise UnexpectedPageError("no artist list on the listing page")
     artists: List[Artist] = []
     seen = set()
     for li in soup.find_all("li"):
@@ -74,6 +100,8 @@ def parse_listing(html: str) -> List[Artist]:
             slug=slug, name=a.get_text(strip=True),
             genre=genre or None, country=country or None,
         ))
+    if not artists and container.find("a"):
+        raise UnexpectedPageError("no artist read from a listing page that has links")
     return artists
 
 
@@ -121,9 +149,8 @@ def parse_artist(html: str, slug: str) -> ArtistDetail:
     """Parse an ``/artist/SLUG`` page into an :class:`ArtistDetail`."""
     soup = BeautifulSoup(html, "html.parser")
 
-    name = ""
-    if soup.title:
-        name = re.split(r"\s+discography", soup.title.get_text(strip=True))[0].strip()
+    title = _check_title(soup, " discography", f"artist page for slug={slug!r}")
+    name = re.split(r"\s+discography", title)[0].strip()
 
     genres: List[str] = []
     country = None
@@ -150,9 +177,12 @@ def parse_artist(html: str, slug: str) -> ArtistDetail:
         bio = bio_div.get_text(" ", strip=True) or None
 
     albums: List[Album] = []
-    for c in soup.find_all("div", class_="discographyContainer"):
+    containers = soup.find_all("div", class_="discographyContainer")
+    for c in containers:
         album = _parse_album_container(c, slug, name)
         if album:
             albums.append(album)
+    if containers and not albums:
+        raise UnexpectedPageError(f"no album read from the discography of {slug!r}")
 
     return ArtistDetail(slug=slug, name=name, genres=genres, country=country, bio=bio, albums=albums)

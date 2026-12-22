@@ -72,9 +72,71 @@ def test_fetch_artist_accepts_full_url():
     assert t.calls == [("/artist/miles-davis", {})]
 
 
-def test_fetch_artist_raises_when_page_has_no_name():
+class Page:
+    def __init__(self, html):
+        self.html = html
+
+    def get_html(self, path, **params):
+        return self.html
+
+
+CALLS = {
+    "artist": lambda t: fetch_artist("x", transport=t),
+    "letter": lambda t: get_artists_by_letter("A", transport=t),
+}
+
+
+@pytest.mark.parametrize("call", CALLS)
+@pytest.mark.parametrize("html", [
+    "", "<html><body>no such artist</body></html>", "<title>Error</title><p>x</p>",
+    "<title>Access denied</title>",
+], ids=["empty", "no-title", "error", "denied"])
+def test_a_reply_that_is_not_the_page_raises(call, html):
+    with pytest.raises(jma.UnexpectedPageError):
+        CALLS[call](Page(html))
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_not_found_page_raises_its_own_error(call):
     with pytest.raises(ArtistNotFound):
-        fetch_artist("nobody-here", transport=FakeTransport(empty_artist=True))
+        CALLS[call](Page("<title>Page not found</title>"))
+
+
+@pytest.mark.parametrize("html", [
+    "<title>JAZZ artists/bands starting with letter A</title><div></div>",
+    "<title>JAZZ artists/bands starting with letter A</title>"
+    '<div class="artistsListContainer"><table><a href="/artist/x">x</a></table></div>',
+], ids=["no-list", "new-rows"])
+def test_a_listing_with_a_new_layout_raises(html):
+    with pytest.raises(jma.UnexpectedPageError):
+        CALLS["letter"](Page(html))
+
+
+def test_a_letter_without_artists_is_empty():
+    html = ("<title>JAZZ artists/bands starting with letter A</title>"
+            '<div class="artistsListContainer"><ul></ul></div>')
+    assert CALLS["letter"](Page(html)) == []
+
+
+def test_a_discography_with_a_new_layout_raises():
+    html = ("<title>X discography (top albums) and reviews</title>"
+            '<div class="discographyContainer">new</div>')
+    with pytest.raises(jma.UnexpectedPageError):
+        CALLS["artist"](Page(html))
+
+
+def test_a_failed_write_keeps_the_old_file(tmp_path):
+    from pyjazzmusicarchives.dataset import write_jsonl
+
+    def rows():
+        yield {"a": 1}
+        raise jma.UnexpectedPageError("block")
+
+    out = tmp_path / "a.jsonl"
+    out.write_text("old\n")
+    with pytest.raises(jma.UnexpectedPageError):
+        write_jsonl(str(out), rows())
+    assert out.read_text() == "old\n"
 
 
 def test_search_artists_ranks_exact_match_first():

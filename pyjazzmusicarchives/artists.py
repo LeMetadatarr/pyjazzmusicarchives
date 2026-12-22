@@ -10,12 +10,13 @@ import string
 from typing import Dict, Iterator, List, Optional
 
 from pyjazzmusicarchives._transport import Transport, default_transport
-from pyjazzmusicarchives.parse import parse_artist, parse_listing
+from pyjazzmusicarchives.parse import (
+    ArtistNotFound,
+    UnexpectedPageError,
+    parse_artist,
+    parse_listing,
+)
 from pyjazzmusicarchives.types import Artist, ArtistDetail
-
-
-class ArtistNotFound(Exception):
-    """Raised by :func:`fetch_artist` when the slug has no artist page."""
 
 
 def _t(transport: Optional[Transport]) -> Transport:
@@ -63,7 +64,8 @@ def fetch_artist(slug: str, *, transport: Optional[Transport] = None) -> ArtistD
               or a full artist URL.
 
     Raises:
-        ArtistNotFound: when the page carries no artist name.
+        ArtistNotFound: when the site answers that the page is not there.
+        UnexpectedPageError: when the reply is not an artist page.
 
     Example::
 
@@ -73,10 +75,7 @@ def fetch_artist(slug: str, *, transport: Optional[Transport] = None) -> ArtistD
         print(len(miles.albums), "albums")
     """
     slug = slug.rstrip("/").rsplit("/artist/", 1)[-1].rsplit("/", 1)[-1]
-    detail = parse_artist(_t(transport).get_html(f"/artist/{slug}"), slug)
-    if not detail.name:
-        raise ArtistNotFound(f"no artist found for slug={slug!r}")
-    return detail
+    return parse_artist(_t(transport).get_html(f"/artist/{slug}"), slug)
 
 
 def search_artists(query: str, limit: Optional[int] = None, *,
