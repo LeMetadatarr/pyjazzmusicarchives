@@ -64,12 +64,10 @@ def test_unrated_album_has_no_rating():
 
 
 def test_empty_listing():
-    assert parse_listing("<html><body>nothing</body></html>") == []
+    html = ('<title>JAZZ artists/bands starting with letter X</title>'
+            '<div class="artistsListContainer"><ul></ul></div>')
+    assert parse_listing(html) == []
 
-
-# --- Regression fixtures recorded from the live site via the Wayback Machine
-# (https://www.jazzmusicarchives.com/artist/miles-davis and
-# .../ListArtistsAlpha.aspx?letter=A, captured 2026-08-03) -------------------
 
 def test_parse_artist_splits_trailing_country_from_last_genre():
     """The styles line has no separate element for country: it is appended

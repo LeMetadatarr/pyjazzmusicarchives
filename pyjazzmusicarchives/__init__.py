@@ -41,6 +41,7 @@ from pyjazzmusicarchives.artists import (
     iter_artists,
     search_artists,
 )
+from pyjazzmusicarchives.parse import UnexpectedPageError
 from pyjazzmusicarchives._transport import Transport
 from pyjazzmusicarchives.version import __version__
 
@@ -51,6 +52,7 @@ __all__ = [
     "ArtistNotFound",
     "JazzMusicArchives",
     "Transport",
+    "UnexpectedPageError",
     "fetch_artist",
     "get_all_artists",
     "get_artists_by_letter",
