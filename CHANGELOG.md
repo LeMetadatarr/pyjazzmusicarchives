@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.3a3](https://github.com/LeMetadatarr/pyjazzmusicarchives/tree/0.0.3a3) (2026-12-23)
+
+[Full Changelog](https://github.com/LeMetadatarr/pyjazzmusicarchives/compare/0.0.3a2...0.0.3a3)
+
+**Merged pull requests:**
+
+- docs: notes from the review [\#18](https://github.com/LeMetadatarr/pyjazzmusicarchives/pull/18) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.0.3a2](https://github.com/LeMetadatarr/pyjazzmusicarchives/tree/0.0.3a2) (2026-12-23)
 
 [Full Changelog](https://github.com/LeMetadatarr/pyjazzmusicarchives/compare/0.0.3a1...0.0.3a2)
