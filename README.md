@@ -1,84 +1,85 @@
 # pyjazzmusicarchives
+<!-- agent-hint
+covers: what the package does, install, one example, links
+source: pyjazzmusicarchives/__init__.py, pyjazzmusicarchives/artists.py, pyproject.toml
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: docs/index.md
+-->
 
-pyjazzmusicarchives is a typed Python client for [Jazz Music Archives](https://www.jazzmusicarchives.com), a community catalogue of jazz artists and their member-rated, sub-genre-tagged discographies.
-
-The client parses the site's HTML into dataclasses. You can browse the A-Z artist index, search by name, and fetch an artist's full page (styles, biography, and a rated discography). Every model exposes canonical ids for de-duplication and an optional [metadatarr](../metadatarr) provider for cross-referencing.
+pyjazzmusicarchives reads [Jazz Music Archives](https://www.jazzmusicarchives.com), a catalogue of jazz artists. It gives the artist list from A to Z, a search by name, and the page of an artist with its styles, biography and rated albums.
 
 ## Install
 
+Python 3.11 or later. The package is not on PyPI.
+
 ```bash
-pip install pyjazzmusicarchives
-pip install pyjazzmusicarchives[stealth]   # adds curl-cffi -- recommended, see below
-pip install pyjazzmusicarchives[dev]       # adds pytest
+git clone https://github.com/LeMetadatarr/pyjazzmusicarchives
+cd pyjazzmusicarchives
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow ".[stealth]"
 ```
 
-> **Cloudflare:** jazzmusicarchives.com sits behind Cloudflare. The client defaults to `curl_cffi` Chrome TLS impersonation (the `stealth` extra), which clears the bot check from most networks. From flagged IPs you may still hit a JS challenge. The best fix is to point the client at a **FlareSolverr** instance for live data: `export PYJAZZMUSICARCHIVES_FLARESOLVERR_URL=http://host:8191`. You can also read from the **Internet Archive** with `PYJAZZMUSICARCHIVES_TRANSPORT=wayback` (stale, but needs no proxy). The parsing layer works the same regardless of how the HTML was fetched; see [docs/advanced.md](docs/advanced.md).
+The extra `stealth` adds `curl_cffi`. The site is behind Cloudflare, which refuses many requests without it.
 
-## 30-second tour
+## Use
+
+This code sends requests to Jazz Music Archives.
+
+```py
+import pyjazzmusicarchives as jma
+
+artist = jma.search_artists("miles davis")[0]
+for album in jma.fetch_artist(artist.slug).albums:
+    print(album.year, album.subgenre, album.avg_rating, album.title)
+```
+
+## Without the network
+
+A transport of your own gives the page. This page is made up.
 
 ```python
 import pyjazzmusicarchives as jma
 
-# Browse the A-Z artist index
-for a in jma.get_artists_by_letter("A")[:5]:
-    print(a.slug, a.display_name, a.genre, a.country)
+PAGE = ('<title>Jazz artists/bands starting with letter M</title>'
+        '<div class="artistsListContainer"><ul><li>'
+        '<a href="/artist/made-up-trio">MADE UP TRIO, THE</a>'
+        '<span>Post Bop \u2022 Portugal</span></li></ul></div>')
 
-# Search by name
-miles = jma.search_artists("miles davis")[0]
 
-# Full artist page: styles, bio, rated discography (per-album sub-genre)
-detail = jma.fetch_artist(miles.slug)
-print(detail.genres[:3])
-for album in detail.albums[:5]:
-    print(album.year, album.subgenre, album.avg_rating, album.title)
+class MadeUp:
+    def get_html(self, path, **params):
+        return PAGE
 
-# Canonical ids for dedup / cross-referencing
-print(detail.to_external_ids_dict())
-# {'jazzmusicarchives_artist': 'miles-davis', 'jazzmusicarchives_url': '...'}
+
+artist = jma.get_artists_by_letter("M", transport=MadeUp())[0]
+print(artist.display_name, "/", artist.genre, "/", artist.country)
+print(artist.to_external_ids_dict()["jazzmusicarchives_url"])
 ```
 
-## What you can fetch
-
-| Function | Returns | Source |
-|---|---|---|
-| `get_artists_by_letter("A")` | `List[Artist]` | `ListArtistsAlpha.aspx?letter=` |
-| `iter_artists()` | `Iterator[Artist]` | the whole A-Z index (lazy) |
-| `get_all_artists()` | `List[Artist]` | eager full index |
-| `search_artists("miles davis")` | `List[Artist]` | client-side over the index |
-| `fetch_artist(slug)` | `ArtistDetail` | `/artist/<slug>` |
-
-Artists are identified by a URL **slug** (`"miles-davis"`). Albums carry a numeric id. An `ArtistDetail` carries `albums: List[Album]`, each with a per-album sub-genre, year, member average rating, and rating count.
+```text
+THE MADE UP TRIO / Post Bop / Portugal
+https://www.jazzmusicarchives.com/artist/made-up-trio
+```
 
 ## Documentation
 
-Start with **[docs/quickstart.md](docs/quickstart.md)**, then:
+| Page | Content |
+| :--- | :--- |
+| [Index](docs/index.md) | The reading order |
+| [Quickstart](docs/quickstart.md) | Browse, search, fetch |
+| [Reference](docs/api.md) | Functions and models |
+| [Transport](docs/advanced.md) | Modes, errors, parsers |
+| [Ids](docs/canonical_ids.md) | Ids for other systems |
+| [Dataset](docs/dataset.md) | Rows and JSON Lines |
 
-- [docs/api.md](docs/api.md) -- every function and model field
-- [docs/advanced.md](docs/advanced.md) -- Cloudflare, transport, pagination, errors
-- [docs/canonical_ids.md](docs/canonical_ids.md) -- canonical ids, and how metadatarr consumes them
-- [docs/dataset.md](docs/dataset.md) -- building a Hugging Face dataset
+[`examples/`](examples/) has numbered scripts.
 
-Runnable, numbered scripts live in [examples/](examples/).
+## Terms
 
-## Canonical ids and metadatarr
+You are responsible for the terms of Jazz Music Archives.
 
-This package is a pure scraper. It exposes jazzmusicarchives' stable ids through `site_id` and `to_external_ids_dict()`:
+## Licence
 
-```python
-m = jma.search_artists("miles davis")[0]
-m.to_external_ids_dict()
-# {'jazzmusicarchives_artist': 'miles-davis', 'jazzmusicarchives_url': '...'}
-```
-
-The metadatarr resolver consumes these ids. The `MetadataProvider` lives in the [metadatarr](../metadatarr) repo (`metadatarr/resolve/providers/jazzmusicarchives.py`), not here, so integration code stays out of the client repos. Install both packages and metadatarr auto-discovers the provider. See [docs/canonical_ids.md](docs/canonical_ids.md).
-
-## Related projects
-
-- [metadatarr](https://github.com/LeMetadatarr/metadatarr) -- the resolver that consumes this client's canonical ids.
-- [pymusicbrainz](https://github.com/LeMetadatarr/pymusicbrainz) -- typed client for MusicBrainz, another metadatarr music provider.
-- [pydiscogs](https://github.com/LeMetadatarr/pydiscogs) -- typed client for Discogs.
-- [pyrateyourmusic](https://github.com/LeMetadatarr/pyrateyourmusic) -- typed client for Rate Your Music.
-
-## License
-
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0.
