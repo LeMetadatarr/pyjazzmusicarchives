@@ -1,79 +1,45 @@
-# API reference
-
-Everything below is re-exported from the top-level `pyjazzmusicarchives` package, aliased `jma`.
+# Reference
+<!-- agent-hint
+covers: functions, client, models, errors
+source: pyjazzmusicarchives/artists.py, pyjazzmusicarchives/types.py, pyjazzmusicarchives/parse.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: advanced.md
+-->
 
 ## Functions
 
-### `get_artists_by_letter(letter: str) -> List[Artist]`
-Every artist whose name starts with `letter` (A-Z). Raises `ValueError` otherwise.
+All take `transport=` by name.
 
-### `iter_artists(letters: str | None = None) -> Iterator[Artist]`
-Iterates the full A-Z index lazily, one initial at a time. Pass `letters` (for example `"ABC"`) to restrict the range.
+| Call | Result |
+| :--- | :--- |
+| `get_artists_by_letter(letter)` | artists of `A` to `Z` |
+| `iter_artists(letters=None)` | the whole list, one letter at a time |
+| `get_all_artists(letters=None)` | the same as a list |
+| `search_artists(query, limit=None)` | exact and partial name matches first |
+| `fetch_artist(slug)` | `ArtistDetail` |
 
-### `get_all_artists(letters: str | None = None) -> List[Artist]`
-The eager version of `iter_artists`.
-
-### `fetch_artist(slug: str) -> ArtistDetail`
-The full artist page: styles, biography, and rated discography. Accepts a slug (`"miles-davis"`) or a full artist URL. Raises **`ArtistNotFound`** if the page carries no artist.
-
-### `search_artists(query: str, limit: int | None = None) -> List[Artist]`
-Searches the by-letter index client-side. It fetches the listings for the initials in `query`, keeps artists whose name contains every token, and ranks exact and prefix matches first. `limit` caps the results.
+`JazzMusicArchives` has these five as methods with one [transport](advanced.md). It takes each object with a `get_html` method as the transport.
 
 ## Models
 
-All models are `@dataclass`es. Each shares this interface: `site_id`, `url`, `to_dict()`, `to_external_ids_dict()`.
+| Model | Fields |
+| :--- | :--- |
+| `Artist` | `slug`, `name`, `genre`, `country` |
+| `ArtistDetail` | `slug`, `name`, `genres`, `country`, `bio`, `albums` |
+| `Album` | `album_id`, `title`, `slug`, `subgenre`, `year`, `avg_rating`, `num_ratings`, `cover`, `artist_slug`, `artist_name` |
 
-### `Artist` (list-level)
+All have `site_id`, `url`, `to_dict()` and `to_external_ids_dict()`. `Artist` has `display_name`. `ArtistDetail.genre` is the first of its `genres`. `avg_rating` is from 0 to 5, rounded to two decimals, and `None` for an album without ratings.
 
-| Field | Type | Notes |
-|---|---|---|
-| `slug` | `str` | canonical id (URL slug) |
-| `name` | `str` | as listed, surname-first, e.g. `"DAVIS, MILES"` |
-| `genre` | `str \| None` | primary style |
-| `country` | `str \| None` | |
+## Errors
 
-Properties: `site_id` (= slug), `display_name` (`"MILES DAVIS"`), `url` (`/artist/<slug>`). External ids: `{"jazzmusicarchives_artist", "jazzmusicarchives_url"}`.
-
-### `ArtistDetail` (full page)
-
-| Field | Type | Notes |
-|---|---|---|
-| `slug` | `str` | canonical id |
-| `name` | `str` | natural form, e.g. `"MILES DAVIS"` |
-| `genres` | `List[str]` | the styles the artist worked across |
-| `country` | `str \| None` | |
-| `bio` | `str \| None` | plain-text biography |
-| `albums` | `List[Album]` | rated discography |
-
-The `genre` property returns the first entry of `genres`, for parity with `Artist`.
-
-### `Album`
-
-| Field | Type | Notes |
-|---|---|---|
-| `album_id` | `int` | canonical id |
-| `title` | `str` | |
-| `slug` | `str \| None` | path under `/album/`, e.g. `"miles-davis/kind-of-blue"` |
-| `subgenre` | `str \| None` | per-album style, e.g. `"Cool Jazz"` |
-| `year` | `int \| None` | release year |
-| `avg_rating` | `float \| None` | member average, 0-5; `None` when unrated |
-| `num_ratings` | `int \| None` | number of member ratings |
-| `cover` | `str \| None` | cover image URL |
-| `artist_slug` / `artist_name` | `str \| None` | back-references |
-
-Properties: `site_id` (= album_id), `url` (`/album/<slug>`). External ids: `{"jazzmusicarchives_album", "jazzmusicarchives_url"}`.
-
-## Exceptions
-
-### `ArtistNotFound`
-Raised by `fetch_artist` when the slug yields no artist.
-
-## Pages used
-
-| Path | Wrapped by |
-|---|---|
-| `/ListArtistsAlpha.aspx?letter=` | `get_artists_by_letter`, `iter_artists`, `search_artists` |
-| `/artist/<slug>` | `fetch_artist` |
+| Case | Error |
+| :--- | :--- |
+| `get_artists_by_letter` with another character | `ValueError` |
+| The site answers that the page is not found | `ArtistNotFound` |
+| The reply is not the page that was asked | `UnexpectedPageError` |
+| A Cloudflare check page | `RuntimeError` |
+| An HTTP error status, or no connection | the error of the HTTP library |
 
 ---
-[← Quickstart](quickstart.md) · [Home](../README.md) · [Advanced usage →](advanced.md)
+[← Prev](quickstart.md) · [Home](index.md) · [Next →](advanced.md)
