@@ -28,7 +28,7 @@ for artist in itertools.islice(jma.iter_artists(), 100):
 dataset.write_jsonl("albums.jsonl", albums)
 ```
 
-`build_dataset(letters=None, with_detail=False)` gives artist rows. With `with_detail=True`, it reads each artist page, one request for each artist, without a pause.
+`build_dataset(letters=None, *, with_detail=False)` gives artist rows. With `with_detail=True`, it reads each artist page, one request for each artist, without a pause.
 
 `write_jsonl(path, rows)` replaces the file and returns the number of rows. When the run fails, the old file stays.
 
