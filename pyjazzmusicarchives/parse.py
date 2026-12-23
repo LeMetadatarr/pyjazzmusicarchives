@@ -5,12 +5,15 @@ No network access — unit-testable against saved fixtures.
 Verified against live markup:
 
 - **Listing** (``ListArtistsAlpha.aspx``): ``<li>`` rows each with an
-  ``<a href="/artist/SLUG">`` and a ``<span>`` of ``"Genre • Country"``.
+  ``<a href="/artist/SLUG">`` and a ``<span>`` of ``"Genre • Country"`` (the
+  ``• Country`` suffix is sometimes absent, leaving a bare genre).
 - **Artist page** (``/artist/SLUG``): name from the ``<title>``, the styles
-  line in a bare ``<div>`` inside ``div.col1``, the biography in
-  ``div[id$=BioUpdatePanel]``, and a ``div.discographyContainer`` per album
-  (numeric id in the ``avgRatings_<id>`` span, a title anchor, a per-album
-  subgenre span, a trailing year, and an ``img.album-cover``).
+  line in a bare ``<div>`` inside ``div.col1`` — a ``"/"``-joined genre list
+  with the country appended to the last entry as ``"... • Country"``, no
+  separate element — the biography in ``div[id$=BioUpdatePanel]``, and a
+  ``div.discographyContainer`` per album (numeric id in the
+  ``avgRatings_<id>`` span, a title anchor, a per-album subgenre span, a
+  trailing year, and an ``img.album-cover``).
 """
 from __future__ import annotations
 
@@ -26,6 +29,28 @@ _STARBOX_RE = re.compile(
 )
 _RATINGS_RE = re.compile(r"([\d.]+)\s*\|\s*(\d+)\s*ratings")
 _YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+
+
+class ArtistNotFound(Exception):
+    """Raised when the site answers that a page is not there."""
+
+
+class UnexpectedPageError(RuntimeError):
+    """The reply is not the asked page: an error page, a block page, or a page
+    with a new layout."""
+
+
+def _title(soup: BeautifulSoup) -> str:
+    return soup.title.get_text(strip=True) if soup.title else ""
+
+
+def _check_title(soup: BeautifulSoup, mark: str, what: str) -> str:
+    title = _title(soup)
+    if mark not in title:
+        if "not found" in title.lower():
+            raise ArtistNotFound(f"no {what}: the site answered {title!r}")
+        raise UnexpectedPageError(f"not the {what}, title: {title!r}")
+    return title
 
 
 def _int(text: Optional[str]) -> Optional[int]:
@@ -45,6 +70,10 @@ def _float(text: Optional[str]) -> Optional[float]:
 def parse_listing(html: str) -> List[Artist]:
     """Parse a ``ListArtistsAlpha.aspx`` page into :class:`Artist` objects."""
     soup = BeautifulSoup(html, "html.parser")
+    _check_title(soup, "artists/bands starting with letter", "artist listing")
+    container = soup.find("div", class_="artistsListContainer")
+    if container is None:
+        raise UnexpectedPageError("no artist list on the listing page")
     artists: List[Artist] = []
     seen = set()
     for li in soup.find_all("li"):
@@ -56,8 +85,13 @@ def parse_listing(html: str) -> List[Artist]:
             continue
         span = li.find("span")
         genre = country = None
-        if span and "•" in span.get_text():
-            genre, country = (p.strip() for p in span.get_text().split("•", 1))
+        if span:
+            text = span.get_text(strip=True)
+            if "•" in text:
+                genre, country = (p.strip() for p in text.split("•", 1))
+            elif text:
+                # some rows carry only a genre span, with no country suffix
+                genre = text
         slug = href.rsplit("/", 1)[-1]
         if slug in seen:
             continue
@@ -66,6 +100,8 @@ def parse_listing(html: str) -> List[Artist]:
             slug=slug, name=a.get_text(strip=True),
             genre=genre or None, country=country or None,
         ))
+    if not artists and container.find("a"):
+        raise UnexpectedPageError("no artist read from a listing page that has links")
     return artists
 
 
@@ -113,11 +149,11 @@ def parse_artist(html: str, slug: str) -> ArtistDetail:
     """Parse an ``/artist/SLUG`` page into an :class:`ArtistDetail`."""
     soup = BeautifulSoup(html, "html.parser")
 
-    name = ""
-    if soup.title:
-        name = re.split(r"\s+discography", soup.title.get_text(strip=True))[0].strip()
+    title = _check_title(soup, " discography", f"artist page for slug={slug!r}")
+    name = re.split(r"\s+discography", title)[0].strip()
 
     genres: List[str] = []
+    country = None
     col1 = soup.find("div", class_="col1")
     if col1:
         for div in col1.find_all("div"):
@@ -125,6 +161,13 @@ def parse_artist(html: str, slug: str) -> ArtistDetail:
                 continue  # want the leaf div holding only the styles text
             txt = div.get_text(" ", strip=True)
             if "/" in txt and name.lower() not in txt.lower():
+                # the site appends "• Country" to the last style with no
+                # separator of its own — split it off before the "/" split,
+                # else it lands merged into the final genre (e.g. "Big Band
+                # • United States" instead of "Big Band" + country).
+                if "•" in txt:
+                    txt, country_part = txt.rsplit("•", 1)
+                    country = country_part.strip() or None
                 genres = [g.strip() for g in txt.split("/") if g.strip()]
                 break
 
@@ -134,9 +177,12 @@ def parse_artist(html: str, slug: str) -> ArtistDetail:
         bio = bio_div.get_text(" ", strip=True) or None
 
     albums: List[Album] = []
-    for c in soup.find_all("div", class_="discographyContainer"):
+    containers = soup.find_all("div", class_="discographyContainer")
+    for c in containers:
         album = _parse_album_container(c, slug, name)
         if album:
             albums.append(album)
+    if containers and not albums:
+        raise UnexpectedPageError(f"no album read from the discography of {slug!r}")
 
-    return ArtistDetail(slug=slug, name=name, genres=genres, bio=bio, albums=albums)
+    return ArtistDetail(slug=slug, name=name, genres=genres, country=country, bio=bio, albums=albums)

@@ -1,76 +1,53 @@
-# Advanced usage
+# Transport
+<!-- agent-hint
+covers: modes, arguments, variables, parsers
+source: pyjazzmusicarchives/_transport.py, pyjazzmusicarchives/parse.py
+generated: no
+verify: python ../.github/scripts/check_examples.py
+see: api.md
+-->
 
-## Cloudflare and transport
+| Mode | How a page is read |
+| :--- | :--- |
+| `curl_cffi` (default) | with the TLS fingerprint of Chrome when `curl_cffi` is installed, else with `requests` |
+| `requests` | with `requests` |
+| `wayback` | the latest copy of the Internet Archive, without a request to the site |
+| `flaresolverr` | through a [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) server, which runs a browser |
 
-jazzmusicarchives.com is fronted by Cloudflare. The shared session (created
-lazily in `pyjazzmusicarchives._transport.default_session`) therefore defaults
-to **`curl_cffi` Chrome TLS impersonation** when the `stealth` extra is
-installed:
+```py
+import pyjazzmusicarchives as jma
 
-```bash
-pip install pyjazzmusicarchives[stealth]
+jma.JazzMusicArchives(wayback=True)
+jma.JazzMusicArchives(flaresolverr_url="http://localhost:8191", wayback_fallback=True)
+transport = jma.Transport(mode="flaresolverr", flaresolverr_timeout_ms=90000)
+jma.get_artists_by_letter("A", transport=transport)
 ```
 
-Force plain `requests` with:
+| Variable | Meaning |
+| :--- | :--- |
+| `PYJAZZMUSICARCHIVES_TRANSPORT` | Mode |
+| `PYJAZZMUSICARCHIVES_FLARESOLVERR_URL` | Server address. Without a mode, it selects `flaresolverr` |
+| `PYJAZZMUSICARCHIVES_FLARESOLVERR_TIMEOUT` | Milliseconds, 60,000 by default |
+| `PYJAZZMUSICARCHIVES_WAYBACK_FALLBACK` | `1`: use the archive when the live request fails |
 
-```bash
-export PYJAZZMUSICARCHIVES_TRANSPORT=requests
+An argument wins over its own variable. A mode in `PYJAZZMUSICARCHIVES_TRANSPORT` wins over a server address. In `flaresolverr` mode without an address, the server is `http://localhost:8191`.
+
+## The archive
+
+A copy can be old, and not every page has one. In `wayback` mode, a page without a copy raises `RuntimeError`. As a fallback, the error of the live request stays.
+
+## Parse a page that you have
+
+```py
+from pyjazzmusicarchives.parse import parse_artist, parse_listing
+
+artists = parse_listing(open("list-A.html").read())
+artist = parse_artist(open("miles-davis.html").read(), slug="miles-davis")
 ```
 
-If you still receive a Cloudflare **JS challenge**, your IP is flagged. Options:
+## Long runs
 
-- run from a residential / unblocked network;
-- front the client with a challenge-solving proxy;
-- fetch the HTML however you like and call the parsers in
-  `pyjazzmusicarchives.parse` directly — they take a raw HTML string and need
-  no network:
+The client does not wait between requests. An artist page is one request, so add a pause in a loop over many artists.
 
-  ```python
-  from pyjazzmusicarchives.parse import parse_artist, parse_listing
-  artists = parse_listing(open("list-A.html").read())
-  detail  = parse_artist(open("miles-davis.html").read(), slug="miles-davis")
-  ```
-
-## Pagination and politeness
-
-The index is one page per initial. Prefer the lazy iterator:
-
-```python
-import itertools, pyjazzmusicarchives as jma
-head = list(itertools.islice(jma.iter_artists(), 200))
-```
-
-When walking the whole index or fetching many artist pages, throttle — an
-artist page is one request and a prolific artist's discography is large (Miles
-Davis: 340+ entries):
-
-```python
-import time
-for a in jma.iter_artists():
-    detail = jma.fetch_artist(a.slug)
-    ...
-    time.sleep(1)
-```
-
-## Error handling
-
-| Situation | What happens |
-|---|---|
-| Unknown slug | `fetch_artist` raises `ArtistNotFound` |
-| Non-letter passed to `get_artists_by_letter` | `ValueError` |
-| Network / non-2xx / Cloudflare challenge | underlying HTTP error propagates |
-
-## Parsing notes
-
-- Album id and the precise rating come from the per-album rating star-box
-  script (`readOnlyRating_<id>`), which is present on **every** release — unlike
-  the `avgRatings_<id>` span, which only appears once an album has been rated.
-- Unrated releases (`"0.00 | 0 ratings"`, or an empty star value) surface as
-  `avg_rating = None`, `num_ratings = 0` — the album id is still captured.
-- The per-album sub-genre is the id-less styled span in each discography cell;
-  the year is the trailing four-digit token.
-- `country` is reliably available on the **listing**, not the artist page, so
-  `ArtistDetail.country` is usually `None`; `ArtistDetail.genres` lists the
-  styles the artist worked across.
-- `display_name` flips the leading surname comma (`"DAVIS, MILES"` →
-  `"MILES DAVIS"`).
+---
+[← Prev](api.md) · [Home](index.md) · [Next →](canonical_ids.md)
