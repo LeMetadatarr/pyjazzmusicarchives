@@ -133,7 +133,7 @@ class JazzMusicArchives:
                               (a :class:`Transport`, or any object exposing
                               ``get_html`` -- e.g. a test double).
         flaresolverr_url:     FlareSolverr base URL (e.g.
-                              ``"http://192.168.1.116:8191"``); setting it
+                              ``"http://localhost:8191"``); setting it
                               selects the ``flaresolverr`` transport.
         flaresolverr_timeout_ms: per-request solve budget.
         wayback:              force the Internet Archive (same as
@@ -145,7 +145,7 @@ class JazzMusicArchives:
         import pyjazzmusicarchives as jma
 
         # Solve Cloudflare live via a FlareSolverr box:
-        client = jma.JazzMusicArchives(flaresolverr_url="http://192.168.1.116:8191")
+        client = jma.JazzMusicArchives(flaresolverr_url="http://localhost:8191")
         miles = client.fetch_artist("miles-davis")
 
         # Or force the Wayback Machine explicitly:
