@@ -72,6 +72,6 @@ def test_client_kwargs(monkeypatch):
     _clear_env(monkeypatch)
     import pyjazzmusicarchives as jma
     assert jma.JazzMusicArchives(wayback=True).transport._resolved_mode() == "wayback"
-    c = jma.JazzMusicArchives(flaresolverr_url="http://192.168.1.116:8191")
+    c = jma.JazzMusicArchives(flaresolverr_url="http://localhost:8191")
     assert c.transport._resolved_mode() == "flaresolverr"
-    assert c.transport._fs_url() == "http://192.168.1.116:8191"
+    assert c.transport._fs_url() == "http://localhost:8191"
